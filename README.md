@@ -1,407 +1,146 @@
-<p align="center">
-  <a href="https://github.com/google/langextract">
-    <img src="https://raw.githubusercontent.com/google/langextract/main/docs/_static/logo.svg" alt="LangExtract Logo" width="128" />
-  </a>
-</p>
+# LangExtract 一頁快速安裝與啟動指南
 
-# LangExtract
+5 分鐘內啟動新聞分析 API 服務。
 
-[![PyPI version](https://img.shields.io/pypi/v/langextract.svg)](https://pypi.org/project/langextract/)
-[![GitHub stars](https://img.shields.io/github/stars/google/langextract.svg?style=social&label=Star)](https://github.com/google/langextract)
-![Tests](https://github.com/google/langextract/actions/workflows/ci.yaml/badge.svg)
+你將得到：一個在 http://localhost:8085 提供 REST API 的服務，可做新聞分類與（可選）LLM 智能提取。
 
-## Table of Contents
+—
 
-- [Introduction](#introduction)
-- [Why LangExtract?](#why-langextract)
-- [Quick Start](#quick-start)
-- [Installation](#installation)
-- [API Key Setup for Cloud Models](#api-key-setup-for-cloud-models)
-- [Using OpenAI Models](#using-openai-models)
-- [Using Local LLMs with Ollama](#using-local-llms-with-ollama)
-- [More Examples](#more-examples)
-  - [*Romeo and Juliet* Full Text Extraction](#romeo-and-juliet-full-text-extraction)
-  - [Medication Extraction](#medication-extraction)
-  - [Radiology Report Structuring: RadExtract](#radiology-report-structuring-radextract)
-- [Contributing](#contributing)
-- [Testing](#testing)
-- [Disclaimer](#disclaimer)
+一、系統需求
+- macOS / Linux / Windows
+- Python 3.11+（macOS/Linux 內建或從 python.org 安裝）
+- 可選：Ollama（若要使用「/analyze」或「/smart-extract」等 LLM 端點）
 
-## Introduction
+二、一鍵啟動（建議｜優先使用 oneclick.sh）
+macOS / Linux：
+```
+cd LAB/langextract
+chmod +x smart_start.sh setup_environment.sh activate_env.sh start_project.sh stop_project.sh || true
+./smart_start.sh
+```
+Windows（PowerShell 或 cmd）：
+```
+cd LAB\langextract
+smart_start.bat
+```
+啟動完成後，瀏覽器打開 http://localhost:8085/docs 應可看到 API 文件。
 
-LangExtract is a Python library that uses LLMs to extract structured information from unstructured text documents based on user-defined instructions. It processes materials such as clinical notes or reports, identifying and organizing key details while ensuring the extracted data corresponds to the source text.
+三、快速驗證
+```
+# 服務存活
+curl http://localhost:8085/api/v1/ping
 
-## Why LangExtract?
+# 服務健康（會檢查 Ollama）
+curl -i http://localhost:8085/api/v1/health
+```
+如果你沒有安裝/啟動 Ollama，/health 可能回 503（unhealthy），屬正常現象；服務仍可使用分類等不依賴 LLM 的端點。
 
-1.  **Precise Source Grounding:** Maps every extraction to its exact location in the source text, enabling visual highlighting for easy traceability and verification.
-2.  **Reliable Structured Outputs:** Enforces a consistent output schema based on your few-shot examples, leveraging controlled generation in supported models like Gemini to guarantee robust, structured results.
-3.  **Optimized for Long Documents:** Overcomes the "needle-in-a-haystack" challenge of large document extraction by using an optimized strategy of text chunking, parallel processing, and multiple passes for higher recall.
-4.  **Interactive Visualization:** Instantly generates a self-contained, interactive HTML file to visualize and review thousands of extracted entities in their original context.
-5.  **Flexible LLM Support:** Supports your preferred models, from cloud-based LLMs like the Google Gemini family to local open-source models via the built-in Ollama interface.
-6.  **Adaptable to Any Domain:** Define extraction tasks for any domain using just a few examples. LangExtract adapts to your needs without requiring any model fine-tuning.
-7.  **Leverages LLM World Knowledge:** Utilize precise prompt wording and few-shot examples to influence how the extraction task may utilize LLM knowledge. The accuracy of any inferred information and its adherence to the task specification are contingent upon the selected LLM, the complexity of the task, the clarity of the prompt instructions, and the nature of the prompt examples.
+四、常用端點（極簡）
+- GET /api/v1/ping            → 快速存活檢查
+- GET /api/v1/health          → 健康檢查（含 Ollama 狀態）
+- POST /api/v1/classify       → 關鍵詞規則的新聞分類（不依賴 LLM）
+- POST /api/v1/smart-extract  → 先分類再提取（依賴 LLM，建議搭配 Ollama）
+- POST /api/v1/analyze        → 全面分析（依賴 LLM）
+- GET  /docs                  → 互動式 API 文件
 
-## Quick Start
+**`/smart-extract` vs `/analyze` 的選擇：**
+- `/smart-extract`：**推薦日常使用**。它會先用高效率的規則分類器判斷新聞類別，再根據該類別進行針對性的資訊提取。速度較快，目的性強。
+- `/analyze`：用於**深度分析**。它會直接對文本進行全面、詳細的結構化分析，不預先分類。功能最完整，但速度較慢，消耗資源較多。
 
-> **Note:** Using cloud-hosted models like Gemini requires an API key. See the [API Key Setup](#api-key-setup-for-cloud-models) section for instructions on how to get and configure your key.
-
-Extract structured information with just a few lines of code.
-
-### 1. Define Your Extraction Task
-
-First, create a prompt that clearly describes what you want to extract. Then, provide a high-quality example to guide the model.
-
-```python
-import langextract as lx
-import textwrap
-
-# 1. Define the prompt and extraction rules
-prompt = textwrap.dedent("""\
-    Extract characters, emotions, and relationships in order of appearance.
-    Use exact text for extractions. Do not paraphrase or overlap entities.
-    Provide meaningful attributes for each entity to add context.""")
-
-# 2. Provide a high-quality example to guide the model
-examples = [
-    lx.data.ExampleData(
-        text="ROMEO. But soft! What light through yonder window breaks? It is the east, and Juliet is the sun.",
-        extractions=[
-            lx.data.Extraction(
-                extraction_class="character",
-                extraction_text="ROMEO",
-                attributes={"emotional_state": "wonder"}
-            ),
-            lx.data.Extraction(
-                extraction_class="emotion",
-                extraction_text="But soft!",
-                attributes={"feeling": "gentle awe"}
-            ),
-            lx.data.Extraction(
-                extraction_class="relationship",
-                extraction_text="Juliet is the sun",
-                attributes={"type": "metaphor"}
-            ),
-        ]
-    )
-]
+五、最常用範例
+1) 分類（不需要 LLM）：
+```
+curl -s -X POST http://localhost:8085/api/v1/classify \
+  -H "Content-Type: application/json" \
+  -d '{"text":"台積電公布財報，營收創新高"}'
 ```
 
-### 2. Run the Extraction
-
-Provide your input text and the prompt materials to the `lx.extract` function.
-
-```python
-# The input text to be processed
-input_text = "Lady Juliet gazed longingly at the stars, her heart aching for Romeo"
-
-# Run the extraction
-result = lx.extract(
-    text_or_documents=input_text,
-    prompt_description=prompt,
-    examples=examples,
-    model_id="gemini-2.5-flash",
-)
+2) 智能提取（推薦，需要 LLM）：
+```
+curl -s -X POST http://localhost:8085/api/v1/smart-extract \
+  -H "Content-Type: application/json" \
+  -d '{"text":"台積電公布財報，營收創新高"}'
 ```
 
-> **Model Selection**: `gemini-2.5-flash` is the recommended default, offering an excellent balance of speed, cost, and quality. For highly complex tasks requiring deeper reasoning, `gemini-2.5-pro` may provide superior results. For large-scale or production use, a Tier 2 Gemini quota is suggested to increase throughput and avoid rate limits. See the [rate-limit documentation](https://ai.google.dev/gemini-api/docs/rate-limits#tier-2) for details.
->
-> **Model Lifecycle**: Note that Gemini models have a lifecycle with defined retirement dates. Users should consult the [official model version documentation](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions) to stay informed about the latest stable and legacy versions.
+3) 全面分析（需要本機或遠端 Ollama）：
+用於**深度分析**。它會直接對文本進行全面、詳細的結構化分析，不預先分類。功能最完整，但速度較慢，消耗資源較多。
+- 安裝並啟動 Ollama（https://ollama.com/）
+- 預設模型可用 gemma3:27b 或你自己的模型
+- 如在其他主機：設定 OLLAMA_HOST
+```
+# macOS/Linux 範例（臨時設定僅對當前終端有效）
+export OLLAMA_HOST=http://localhost:11434
+export DEFAULT_MODEL=gemma3:27b
 
-### 3. Visualize the Results
-
-The extractions can be saved to a `.jsonl` file, a popular format for working with language model data. LangExtract can then generate an interactive HTML visualization from this file to review the entities in context.
-
-```python
-# Save the results to a JSONL file
-lx.io.save_annotated_documents([result], output_name="extraction_results.jsonl", output_dir=".")
-
-# Generate the visualization from the file
-html_content = lx.visualize("extraction_results.jsonl")
-with open("visualization.html", "w") as f:
-    f.write(html_content)
+curl -s -X POST http://localhost:8085/api/v1/analyze \
+  -H "Content-Type: application/json" \
+  -d '{"text":"行政院長表示將推動數位轉型，預計投入500億元。","model":"gemma3:27b","temperature":0.2,"extract_mode":"comprehensive"}'
 ```
 
-This creates an animated and interactive HTML file:
+六、開發者：手動安裝與啟動
 
-![Romeo and Juliet Basic Visualization ](https://raw.githubusercontent.com/google/langextract/main/docs/_static/romeo_juliet_basic.gif)
+如果你想手動管理環境或進行開發，請遵循以下步驟。
 
-> **Note on LLM Knowledge Utilization:** This example demonstrates extractions that stay close to the text evidence - extracting "longing" for Lady Juliet's emotional state and identifying "yearning" from "gazed longingly at the stars." The task could be modified to generate attributes that draw more heavily from the LLM's world knowledge (e.g., adding `"identity": "Capulet family daughter"` or `"literary_context": "tragic heroine"`). The balance between text-evidence and knowledge-inference is controlled by your prompt instructions and example attributes.
+**1. 建立並啟用虛擬環境（擇一）**
 
-### Scaling to Longer Documents
+*   **使用 `conda` (推薦):**
+    ```bash
+    # 建立 conda 環境
+    conda create -n langextract python=3.11 -y
+    
+    # 啟用環境
+    conda activate langextract
+    ```
 
-For larger texts, you can process entire documents directly from URLs with parallel processing and enhanced sensitivity:
+*   **使用 `venv`:**
+    ```bash
+    # 建立 venv 環境 (macOS/Linux)
+    python3.11 -m venv .venv
+    source .venv/bin/activate
+    
+    # 建立 venv 環境 (Windows)
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\activate
+    ```
 
-```python
-# Process Romeo & Juliet directly from Project Gutenberg
-result = lx.extract(
-    text_or_documents="https://www.gutenberg.org/files/1513/1513-0.txt",
-    prompt_description=prompt,
-    examples=examples,
-    model_id="gemini-2.5-flash",
-    extraction_passes=3,    # Improves recall through multiple passes
-    max_workers=20,         # Parallel processing for speed
-    max_char_buffer=1000    # Smaller contexts for better accuracy
-)
-```
-
-This approach can extract hundreds of entities from full novels while maintaining high accuracy. The interactive visualization seamlessly handles large result sets, making it easy to explore hundreds of entities from the output JSONL file. **[See the full *Romeo and Juliet* extraction example →](https://github.com/google/langextract/blob/main/docs/examples/longer_text_example.md)** for detailed results and performance insights.
-
-## Installation
-
-### From PyPI
-
+**2. 安裝依賴套件**
 ```bash
-pip install langextract
+# 確保 pip 是最新版本
+pip install --upgrade pip
+
+# 安裝專案所需套件
+pip install -r requirements.txt
 ```
 
-*Recommended for most users. For isolated environments, consider using a virtual environment:*
-
+**3. 啟動 API 服務**
 ```bash
-python -m venv langextract_env
-source langextract_env/bin/activate  # On Windows: langextract_env\Scripts\activate
-pip install langextract
+# 從專案根目錄執行
+uvicorn app.main:app --app-dir api --host 0.0.0.0 --port 8085 --reload
 ```
 
-### From Source
-
-LangExtract uses modern Python packaging with `pyproject.toml` for dependency management:
-
-*Installing with `-e` puts the package in development mode, allowing you to modify the code without reinstalling.*
-
-
-```bash
-git clone https://github.com/google/langextract.git
-cd langextract
-
-# For basic installation:
-pip install -e .
-
-# For development (includes linting tools):
-pip install -e ".[dev]"
-
-# For testing (includes pytest):
-pip install -e ".[test]"
+七、停止服務
+- 使用腳本：
 ```
-
-### Docker
-
-```bash
-docker build -t langextract .
-docker run --rm -e LANGEXTRACT_API_KEY="your-api-key" langextract python your_script.py
+./stop_project.sh
 ```
-
-## API Key Setup for Cloud Models
-
-When using LangExtract with cloud-hosted models (like Gemini or OpenAI), you'll need to
-set up an API key. On-device models don't require an API key. For developers
-using local LLMs, LangExtract offers built-in support for Ollama and can be
-extended to other third-party APIs by updating the inference endpoints.
-
-### API Key Sources
-
-Get API keys from:
-
-*   [AI Studio](https://aistudio.google.com/app/apikey) for Gemini models
-*   [Vertex AI](https://cloud.google.com/vertex-ai/generative-ai/docs/sdks/overview) for enterprise use
-*   [OpenAI Platform](https://platform.openai.com/api-keys) for OpenAI models
-
-### Setting up API key in your environment
-
-**Option 1: Environment Variable**
-
-```bash
-export LANGEXTRACT_API_KEY="your-api-key-here"
-```
-
-**Option 2: .env File (Recommended)**
-
-Add your API key to a `.env` file:
-
-```bash
-# Add API key to .env file
-cat >> .env << 'EOF'
-LANGEXTRACT_API_KEY=your-api-key-here
-EOF
-
-# Keep your API key secure
-echo '.env' >> .gitignore
-```
-
-In your Python code:
-```python
-import langextract as lx
-
-result = lx.extract(
-    text_or_documents=input_text,
-    prompt_description="Extract information...",
-    examples=[...],
-    model_id="gemini-2.5-flash"
-)
-```
-
-**Option 3: Direct API Key (Not Recommended for Production)**
-
-You can also provide the API key directly in your code, though this is not recommended for production use:
-
-```python
-result = lx.extract(
-    text_or_documents=input_text,
-    prompt_description="Extract information...",
-    examples=[...],
-    model_id="gemini-2.5-flash",
-    api_key="your-api-key-here"  # Only use this for testing/development
-)
-```
-
-## Using OpenAI Models
-
-LangExtract also supports OpenAI models. Example OpenAI configuration:
-
-```python
-import langextract as lx
-
-result = lx.extract(
-    text_or_documents=input_text,
-    prompt_description=prompt,
-    examples=examples,
-    language_model_type=lx.inference.OpenAILanguageModel,
-    model_id="gpt-4o",
-    api_key=os.environ.get('OPENAI_API_KEY'),
-    fence_output=True,
-    use_schema_constraints=False
-)
-```
-
-Note: OpenAI models require `fence_output=True` and `use_schema_constraints=False` because LangExtract doesn't implement schema constraints for OpenAI yet.
-
-## Using Local LLMs with Ollama
-
-LangExtract supports local inference using Ollama, allowing you to run models without API keys:
-
-```python
-import langextract as lx
-
-result = lx.extract(
-    text_or_documents=input_text,
-    prompt_description=prompt,
-    examples=examples,
-    language_model_type=lx.inference.OllamaLanguageModel,
-    model_id="gemma2:2b",  # or any Ollama model
-    model_url="http://localhost:11434",
-    fence_output=False,
-    use_schema_constraints=False
-)
-```
-
-**Quick setup:** Install Ollama from [ollama.com](https://ollama.com/), run `ollama pull gemma2:2b`, then `ollama serve`.
-
-For detailed installation, Docker setup, and examples, see [`examples/ollama/`](examples/ollama/).
-
-## More Examples
-
-Additional examples of LangExtract in action:
-
-### *Romeo and Juliet* Full Text Extraction
-
-LangExtract can process complete documents directly from URLs. This example demonstrates extraction from the full text of *Romeo and Juliet* from Project Gutenberg (147,843 characters), showing parallel processing, sequential extraction passes, and performance optimization for long document processing.
-
-**[View *Romeo and Juliet* Full Text Example →](https://github.com/google/langextract/blob/main/docs/examples/longer_text_example.md)**
-
-### Medication Extraction
-
-> **Disclaimer:** This demonstration is for illustrative purposes of LangExtract's baseline capability only. It does not represent a finished or approved product, is not intended to diagnose or suggest treatment of any disease or condition, and should not be used for medical advice.
-
-LangExtract excels at extracting structured medical information from clinical text. These examples demonstrate both basic entity recognition (medication names, dosages, routes) and relationship extraction (connecting medications to their attributes), showing LangExtract's effectiveness for healthcare applications.
-
-**[View Medication Examples →](https://github.com/google/langextract/blob/main/docs/examples/medication_examples.md)**
-
-### Radiology Report Structuring: RadExtract
-
-Explore RadExtract, a live interactive demo on HuggingFace Spaces that shows how LangExtract can automatically structure radiology reports. Try it directly in your browser with no setup required.
-
-**[View RadExtract Demo →](https://huggingface.co/spaces/google/radextract)**
-
-## Contributing
-
-Contributions are welcome! See [CONTRIBUTING.md](https://github.com/google/langextract/blob/main/CONTRIBUTING.md) to get started
-with development, testing, and pull requests. You must sign a
-[Contributor License Agreement](https://cla.developers.google.com/about)
-before submitting patches.
-
-## Testing
-
-To run tests locally from the source:
-
-```bash
-# Clone the repository
-git clone https://github.com/google/langextract.git
-cd langextract
-
-# Install with test dependencies
-pip install -e ".[test]"
-
-# Run all tests
-pytest tests
-```
-
-Or reproduce the full CI matrix locally with tox:
-
-```bash
-tox  # runs pylint + pytest on Python 3.10 and 3.11
-```
-
-### Ollama Integration Testing
-
-If you have Ollama installed locally, you can run integration tests:
-
-```bash
-# Test Ollama integration (requires Ollama running with gemma2:2b model)
-tox -e ollama-integration
-```
-
-This test will automatically detect if Ollama is available and run real inference tests.
-
-## Development
-
-### Code Formatting
-
-This project uses automated formatting tools to maintain consistent code style:
-
-```bash
-# Auto-format all code
-./autoformat.sh
-
-# Or run formatters separately
-isort langextract tests --profile google --line-length 80
-pyink langextract tests --config pyproject.toml
-```
-
-### Pre-commit Hooks
-
-For automatic formatting checks:
-```bash
-pre-commit install  # One-time setup
-pre-commit run --all-files  # Manual run
-```
-
-### Linting
-
-Run linting before submitting PRs:
-
-```bash
-pylint --rcfile=.pylintrc langextract tests
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for full development guidelines.
-
-## Disclaimer
-
-This is not an officially supported Google product. If you use
-LangExtract in production or publications, please cite accordingly and
-acknowledge usage. Use is subject to the [Apache 2.0 License](https://github.com/google/langextract/blob/main/LICENSE).
-For health-related applications, use of LangExtract is also subject to the
-[Health AI Developer Foundations Terms of Use](https://developers.google.com/health-ai-developer-foundations/terms).
-
----
-
-**Happy Extracting!**
+- 或在前景模式下：Ctrl + C
+
+八、常見問題
+- 權限被拒（Permission denied）
+  - 對腳本加執行權限：`chmod +x *.sh`
+- 端口被占用（Port already in use）
+  - 改用其他端口：
+    - 腳本：`bash api/start_api.sh --port 8090`
+    - 手動：`uvicorn --app-dir api app.main:app --port 8090`
+- /health 顯示 Ollama unhealthy
+  - 安裝並啟動 Ollama：`ollama serve`
+  - 設定 OLLAMA_HOST，如 `http://localhost:11434`
+
+九、環境變數（必要時）
+- OLLAMA_HOST：Ollama 位址（預設 http://localhost:11434）
+- DEFAULT_MODEL：預設 LLM 模型（如 gemma3:27b）
+- HOST、PORT：服務位址與端口（預設 0.0.0.0:8085）
+- 可在專案根目錄建立 .env 檔（已有範例 .env.example）
+
+—
+恭喜！現在你已能啟動與使用 LangExtract 新聞分析 API。如果需要我幫你一鍵驗證幾個端點或設定 OLLAMA_HOST，告訴我你的環境（是否已安裝 Ollama、想用的模型）。

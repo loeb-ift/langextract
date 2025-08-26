@@ -12,17 +12,9 @@ ollama pull gemma2:2b
 python quickstart.py
 ```
 
-**Docker setup:**
-```bash
-docker-compose up
-```
-
 ## Files
 
 - `quickstart.py` - Basic extraction example with configurable model
-- `docker-compose.yml` - Production-ready Docker setup with health checks
-- `Dockerfile` - Container definition for LangExtract
-
 ## Model License
 
 Ollama models come with their own licenses. For example:

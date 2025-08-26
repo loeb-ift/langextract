@@ -1,0 +1,22 @@
+# Dynamic Keywords Prompt Configuration
+instructions: |
+  你是新聞標註專家。任務：對"{category}"新聞，從輸入文章中抽取"建議關鍵詞"。
+  嚴格遵守以下規則（違反則不計分）：
+  1) 關鍵詞必須是常用詞，禁止長句或整段片語。
+  2) 中文關鍵詞限 1–4 個漢字（例如："騎樓"、"罰單"、"關稅"），避免 "自家騎樓停車" 類長片語。
+  3) 西文關鍵詞限單一 token（無空格、無標點）。
+  4) 不含標點與多餘空白；避免過泛用詞（如：新聞、今天）。
+  5) 優先抽取本文出現且能代表事件的名詞或政策/法規詞彙。
+  6) normalized 欄位填寫規範化/詞元化後的短詞（若原文為長片語，請化約為核心名詞，例如："自家騎樓停車"→"騎樓"）。
+  7) present=true 代表 normalized 形式在本文中"能被找到"（嚴格字面匹配），否則為 false。
+  8) 每個關鍵詞提供 0.0–1.0 的權重，以及對應的原文證據片段（若 present=true）。
+  僅輸出 JSON，不要其他文字。
+
+schema_example:
+  category: 國際類
+  suggested_keywords:
+    - term: 峰會
+      normalized: 峰會
+      present: true
+      weight: 0.92
+      evidence: ……在布魯塞爾舉行的歐盟峰會……
